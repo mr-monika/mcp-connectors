@@ -46,8 +46,8 @@ func TestMailTools(t *testing.T) {
 }
 
 func TestDataTools(t *testing.T) {
-	got := listTools(t, NewDataServer(service.NewOneDrive(nil, "Claude-Ablage", 200, time.UTC)))
-	want := []string{"create_folder", "delete_item", "list_files", "move_item", "read_file", "save_file", "search_files"}
+	got := listTools(t, NewDataServer(service.NewOneDrive(nil, "Claude-Ablage", 200, time.UTC), service.NewUploadLinks(), "https://x"))
+	want := []string{"create_folder", "create_upload_link", "delete_item", "list_files", "move_item", "read_file", "save_file", "search_files"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}

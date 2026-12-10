@@ -16,16 +16,18 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 - Postfächer und Ordner auflisten, Mails suchen und lesen, Anhänge lesen (PDF, Word, Excel, Bilder …).
 - Entwürfe anlegen (neue Mail oder Antwort). Sie liegen im Ordner „Entwürfe“ und sind auch im normalen Mailprogramm sichtbar.
 - Senden nur über einen vorhandenen Entwurf (`send_draft`), höchstens 20 Mails pro Tag.
+- Anhänge direkt als Originaldatei nach OneDrive kopieren (`save_attachment_to_onedrive`, bis 25 MB).
 - Kein Löschen und kein Verschieben. Lesen markiert Mails nicht als gelesen.
 
 **OneDrive** – Claude darf im gesamten OneDrive arbeiten:
 - Ordner auflisten, suchen, Dateien lesen (bis 25 MB).
-- Dateien in jedem Ordner speichern (bis 4 MB). Fehlende Ordner werden dabei angelegt. Wird nur ein Dateiname ohne Pfad angegeben, landet die Datei in `/Claude-Ablage`.
+- Dateien in jedem Ordner speichern (bis 25 MB). Fehlende Ordner werden dabei angelegt. Wird nur ein Dateiname ohne Pfad angegeben, landet die Datei in `/Claude-Ablage`.
 - Vorhandene Dateien überschreiben, aber nur mit dem ausdrücklichen Schalter `overwrite`. Die vorherige Fassung bleibt im OneDrive-Versionsverlauf.
 - Ordner anlegen, Dateien und Ordner umbenennen und verschieben. Dabei wird nichts überschrieben.
 - Löschen verschiebt Dateien und Ordner **in den OneDrive-Papierkorb**. Endgültiges Löschen ist nicht eingebaut. Höchstens 200 Löschungen pro Tag (`ONEDRIVE_DELETE_LIMIT_PER_DAY`).
 - Die oberste Ebene von OneDrive kann weder gelöscht noch verschoben werden. Der Persönliche Tresor ist gesperrt, solange du ihn nicht selbst entsperrst.
-- Es wird nichts auf den Server heruntergeladen oder dort gespeichert.
+- Selbst erstellte Dateien (z. B. eine PDF aus einem Skill) lädt Claude über einen **Einmal-Upload-Link** hoch (`create_upload_link`). Voraussetzung: In claude.ai unter Einstellungen → Funktionen → „Erlaubte Websites“ ist `mcp.mnr-solutions.de` freigegeben.
+- Es wird nichts dauerhaft auf dem Server gespeichert. Uploads laufen nur kurz durch den Arbeitsspeicher.
 
 ## Sicherheit
 
@@ -35,9 +37,10 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 - **Begrenzte Login-Versuche:** Nach 5 Fehlversuchen ist die IP 15 Minuten gesperrt. Nach 20 Fehlversuchen pro Stunde sperrt der Server alle Logins für eine Stunde.
 - **Sichere Speicherung:** Tokens liegen in der Datenbank nur als Hash, der Microsoft-Zugang verschlüsselt (AES-256-GCM). Die `.env` hat die Rechte 600.
 - **IP-Filter:** Die Endpunkte `/mail` und `/data` nehmen nur Anfragen aus Anthropics Netzen an (`160.79.104.0/21`, `153.61.208.0/20`). Das gilt für claude.ai und Claude Code. Die Login-Seiten bleiben erreichbar.
+- **Upload-Links** (`/upload/…`): ohne IP-Filter, weil Claudes Arbeitsumgebung andere Adressen hat. Jeder Link ist zufällig (256 Bit), gilt 15 Minuten, nur einmal und nur für den beim Erzeugen festgelegten Zielpfad. Höchstens 20 offene Links. Ein Link entsteht nur über den angemeldeten OneDrive-Connector.
 - **Container:** läuft als unprivilegierter Nutzer mit schreibgeschütztem Dateisystem, begrenzt auf 256 MB RAM und eine halbe CPU. Er ist nur über Caddy erreichbar.
 - **Änderungsprotokoll:** Jede Änderung in OneDrive steht mit Pfad im Server-Log (`DRIVE gespeichert`, `überschrieben`, `Ordner angelegt`, `verschoben/umbenannt`, `gelöscht (Papierkorb)`).
-- **Restrisiko:** Eine präparierte E-Mail oder Datei könnte versuchen, Claude zum Senden, Überschreiben oder Löschen zu bewegen. Die verändernden Werkzeuge (`send_draft`, `save_file`, `move_item`, `delete_item`) sind deshalb als „verändernd“ gekennzeichnet, und claude.ai fragt vor jedem Aufruf nach. Für `send_draft` und `delete_item` solltest du nie „Immer erlauben“ wählen.
+- **Restrisiko:** Eine präparierte E-Mail oder Datei könnte versuchen, Claude zum Senden, Überschreiben oder Löschen zu bewegen. Die verändernden Werkzeuge (`send_draft`, `save_file`, `create_upload_link`, `save_attachment_to_onedrive`, `move_item`, `delete_item`) sind deshalb als „verändernd“ gekennzeichnet, und claude.ai fragt vor jedem Aufruf nach. Für `send_draft` und `delete_item` solltest du nie „Immer erlauben“ wählen.
 
 ## Notfall: Zugriff sofort sperren
 

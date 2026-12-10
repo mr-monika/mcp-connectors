@@ -272,7 +272,8 @@ func run(checkOnly bool) error {
 	mcpOpts := &mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true}
 	mailServer := handler.NewMailServer(mail, drive)
 	mailServer.AddReceivingMiddleware(handler.ToolLog("mail"))
-	dataServer := handler.NewDataServer(drive)
+	uploadLinks := service.NewUploadLinks()
+	dataServer := handler.NewDataServer(drive, uploadLinks, cfg.baseURL)
 	dataServer.AddReceivingMiddleware(handler.ToolLog("data"))
 	mailMCP := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mailServer }, mcpOpts)
 	dataMCP := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return dataServer }, mcpOpts)
@@ -306,6 +307,10 @@ func run(checkOnly bool) error {
 	r.Handle("/mail", protect("mail", mailMCP))
 	r.Handle("/data", protect("data", dataMCP))
 
+	// Einmal-Upload-Links (Token-geschützt, ohne IP-Filter)
+	r.Put("/upload/{token}", handler.Upload(uploadLinks, drive))
+	r.Post("/upload/{token}", handler.Upload(uploadLinks, drive))
+
 	// Browser-Formulare: Schutz gegen Cross-Site-Anfragen (prüft Sec-Fetch-Site/Origin).
 	// Bewusst nicht für /token und die MCP-Endpunkte, die claude.ai serverseitig aufruft.
 	r.Group(func(r chi.Router) {
@@ -328,7 +333,7 @@ func run(checkOnly bool) error {
 		Addr:              ":" + cfg.port,
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       60 * time.Second,
+		ReadTimeout:       3 * time.Minute, // Uploads bis 25 MB
 		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       2 * time.Minute,
 		MaxHeaderBytes:    64 << 10,
