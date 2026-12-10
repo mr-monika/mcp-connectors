@@ -1,0 +1,45 @@
+{{template "head" "Verwaltung"}}
+<h1>Verwaltung</h1>
+{{if .Flash}}<p class="ok">{{.Flash}}</p>{{end}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+
+<section>
+  <h2>Microsoft (Outlook + OneDrive)</h2>
+  {{if not .MSConfigured}}
+    <p class="error">MS_CLIENT_ID / MS_CLIENT_SECRET fehlen in der .env.</p>
+  {{else if .MSAccount}}
+    <p>Verbunden mit <strong>{{.MSAccount}}</strong>.</p>
+    <p><a class="button secondary" href="/admin/ms/connect">Neu verbinden</a></p>
+    <form method="post" action="/admin/ms/disconnect"><button type="submit" class="danger">Verbindung trennen</button></form>
+  {{else}}
+    <p>Noch nicht verbunden.</p>
+    <p><a class="button" href="/admin/ms/connect">Mit Microsoft verbinden</a></p>
+  {{end}}
+</section>
+
+<section>
+  <h2>Postfächer</h2>
+  <ul>{{range .Mailboxes}}<li>{{.}}</li>{{end}}</ul>
+  <p>Heute gesendet: {{.SentToday}} von {{.DailyLimit}}</p>
+</section>
+
+<section>
+  <h2>Claude-Sitzungen</h2>
+  <p>Aktive Verbindungen: {{.Sessions}}</p>
+  <form method="post" action="/admin/revoke"><button type="submit" class="danger">Alle abmelden</button></form>
+</section>
+
+{{if .RecentSends}}
+<section>
+  <h2>Zuletzt gesendet</h2>
+  <table>
+    <tr><th>Zeit</th><th>Von</th><th>An</th><th>Betreff</th></tr>
+    {{range .RecentSends}}
+    <tr><td>{{.SentAt.Time.Local.Format "02.01. 15:04"}}</td><td>{{.Account}}</td><td>{{.Recipients}}</td><td>{{.Subject}}</td></tr>
+    {{end}}
+  </table>
+</section>
+{{end}}
+
+<form method="post" action="/admin/logout"><button type="submit" class="secondary">Abmelden</button></form>
+{{template "foot"}}

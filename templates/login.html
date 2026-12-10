@@ -1,0 +1,15 @@
+{{template "head" .Title}}
+<h1>{{.Title}}</h1>
+{{if .Connector}}<p class="hint">claude.ai möchte Zugriff auf <strong>{{.Connector}}</strong>.<br>Nur fortfahren, wenn du gerade selbst in claude.ai auf „Verbinden“ geklickt hast.</p>{{end}}
+{{if .Error}}<p class="error">{{.Error}}</p>{{end}}
+<form method="post" action="{{.Action}}" autocomplete="off">
+  {{if .PendingID}}<input type="hidden" name="pending_id" value="{{.PendingID}}">{{end}}
+  <label>Passwort
+    <input type="password" name="password" required autofocus autocomplete="current-password">
+  </label>
+  <label>Code aus der Authenticator-App
+    <input type="text" name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+  </label>
+  <button type="submit">Anmelden</button>
+</form>
+{{template "foot"}}

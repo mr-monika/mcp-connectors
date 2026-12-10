@@ -1,0 +1,34 @@
+services:
+  app:
+    image: ghcr.io/mr-monika/mcp-connectors:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GOMEMLIMIT: 200MiB
+      TZ: Europe/Berlin
+    # Nur lokal erreichbar; Caddy leitet von außen weiter. So hängt Caddy nicht
+    # von Container-IPs ab, die sich nach einem Neustart ändern können.
+    ports:
+      - "127.0.0.1:8090:8080"
+    networks:
+      - proxy          # nur für die Verbindung zur gemeinsamen Postgres-Instanz
+    # Harte Grenzen, damit die Webseiten auf dem Server nie ausgebremst werden
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 100
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+networks:
+  proxy:
+    external: true
