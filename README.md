@@ -20,7 +20,7 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 - Kein Löschen und kein Verschieben. Lesen markiert Mails nicht als gelesen.
 
 **OneDrive** – Claude darf im gesamten OneDrive arbeiten:
-- Ordner auflisten, suchen, Dateien lesen (bis 25 MB).
+- Ordner auflisten, suchen, Dateien lesen (bis 25 MB). Gescannte PDFs ohne Text bekommt Claude als Seitenbilder (4 Seiten pro Abruf) und liest sie selbst; das gilt auch für Mail-Anhänge.
 - Dateien in jedem Ordner speichern (bis 25 MB). Fehlende Ordner werden dabei angelegt. Wird nur ein Dateiname ohne Pfad angegeben, landet die Datei in `/Claude-Ablage`.
 - Vorhandene Dateien überschreiben, aber nur mit dem ausdrücklichen Schalter `overwrite`. Die vorherige Fassung bleibt im OneDrive-Versionsverlauf.
 - Ordner anlegen, Dateien und Ordner umbenennen und verschieben. Dabei wird nichts überschrieben.

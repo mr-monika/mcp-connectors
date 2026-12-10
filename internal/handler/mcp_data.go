@@ -32,7 +32,7 @@ type searchFilesInput struct {
 
 type readFileInput struct {
 	File   string `json:"file" jsonschema:"Pfad (z. B. /Dokumente/Angebot.docx) oder Datei-ID"`
-	Offset int    `json:"offset,omitempty" jsonschema:"bei langen Texten: ab diesem Zeichen weiterlesen"`
+	Offset int    `json:"offset,omitempty" jsonschema:"bei langen Texten: ab diesem Zeichen weiterlesen; bei gescannten PDFs: ab dieser Seite"`
 }
 
 type saveFileInput struct {
@@ -133,14 +133,14 @@ func NewDataServer(drive *service.OneDrive, links *service.UploadLinks, baseURL 
 
 	mcp.AddTool(s, &mcp.Tool{
 		Name:        "read_file",
-		Description: "Liest eine Datei: PDF, Word, Excel, PowerPoint, Text und HTML als Text, Bilder als Bild. Grenze 25 MB.",
+		Description: "Liest eine Datei: PDF, Word, Excel, PowerPoint, Text und HTML als Text, Bilder als Bild, gescannte PDFs als Seitenbilder (4 Seiten pro Abruf). Grenze 25 MB.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in readFileInput) (*mcp.CallToolResult, any, error) {
 		it, data, err := drive.Download(ctx, in.File)
 		if err != nil {
 			return nil, nil, err
 		}
-		return extractedResult(it.Name, it.MIME, data, in.Offset)
+		return extractedResult(ctx, it.Name, it.MIME, data, in.Offset)
 	})
 
 	changes := &mcp.ToolAnnotations{DestructiveHint: boolPtr(true), OpenWorldHint: boolPtr(false)}

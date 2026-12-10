@@ -65,7 +65,7 @@ func ExtractContent(name, contentType string, data []byte) (*Extracted, error) {
 			return nil, err
 		}
 		if strings.TrimSpace(text) == "" {
-			return nil, errors.New("das PDF enthält keinen auslesbaren Text (vermutlich ein Scan)")
+			return nil, ErrScannedPDF
 		}
 		return &Extracted{Text: text}, nil
 	case ext == ".docx":
@@ -110,6 +110,7 @@ func pdfText(data []byte) (text string, err error) {
 		return "", fmt.Errorf("PDF öffnen: %w", err)
 	}
 	var b strings.Builder
+	hasText := false
 	for i := 1; i <= r.NumPage(); i++ {
 		p := r.Page(i)
 		if p.V.IsNull() {
@@ -119,7 +120,13 @@ func pdfText(data []byte) (text string, err error) {
 		if err != nil {
 			continue
 		}
+		if strings.TrimSpace(pageText) != "" {
+			hasText = true
+		}
 		fmt.Fprintf(&b, "\n--- Seite %d ---\n%s", i, pageText)
+	}
+	if !hasText {
+		return "", nil // nur Seitenköpfe, kein Inhalt: wie ein Scan behandeln
 	}
 	return b.String(), nil
 }
