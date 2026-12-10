@@ -3,6 +3,7 @@ package service
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -32,7 +33,11 @@ type OneDrive struct {
 	deleteUsed int
 }
 
-const maxUploadBytes = 4 << 20 // Graph "simple upload"-Grenze
+const (
+	simpleUploadBytes = 4 << 20        // bis hier reicht ein einfacher PUT
+	maxUploadBytes    = 25 << 20       // darüber wird abgelehnt
+	uploadChunkBytes  = 32 * 320 << 10 // 10 MiB, muss ein Vielfaches von 320 KiB sein
+)
 
 func NewOneDrive(ms *Microsoft, defaultFolder string, deleteLimit int, loc *time.Location) *OneDrive {
 	if loc == nil {
@@ -290,18 +295,17 @@ func (d *OneDrive) Save(ctx context.Context, path string, data []byte, overwrite
 	if overwrite {
 		behavior = "replace"
 	}
-	resp, err := d.ms.Graph(ctx, http.MethodPut, "/me/drive/root:/"+esc+":/content?@microsoft.graph.conflictBehavior="+behavior,
-		bytes.NewReader(data), map[string]string{"Content-Type": "application/octet-stream"})
+	var g *graphDriveItem
+	if len(data) <= simpleUploadBytes {
+		g, err = d.simpleUpload(ctx, esc, behavior, data)
+	} else {
+		g, err = d.sessionUpload(ctx, esc, behavior, data)
+	}
 	if err != nil {
 		var ge *GraphError
 		if errors.As(err, &ge) && ge.Status == http.StatusConflict {
 			return nil, false, fmt.Errorf("/%s existiert bereits. Zum Ersetzen overwrite=true setzen", clean)
 		}
-		return nil, false, err
-	}
-	defer resp.Body.Close()
-	var g graphDriveItem
-	if err := decodeJSON(resp.Body, &g); err != nil {
 		return nil, false, err
 	}
 	it := g.toItem()
@@ -314,6 +318,82 @@ func (d *OneDrive) Save(ctx context.Context, path string, data []byte, overwrite
 		slog.Info("DRIVE gespeichert", "pfad", it.Path, "groesse", len(data))
 	}
 	return &it, existed, nil
+}
+
+func (d *OneDrive) simpleUpload(ctx context.Context, escPath, behavior string, data []byte) (*graphDriveItem, error) {
+	resp, err := d.ms.Graph(ctx, http.MethodPut, "/me/drive/root:/"+escPath+":/content?@microsoft.graph.conflictBehavior="+behavior,
+		bytes.NewReader(data), map[string]string{"Content-Type": "application/octet-stream"})
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var g graphDriveItem
+	if err := decodeJSON(resp.Body, &g); err != nil {
+		return nil, err
+	}
+	return &g, nil
+}
+
+// sessionUpload lädt größere Dateien in Stücken hoch (Graph "upload session").
+// Die Upload-URL ist vorab signiert; sie bekommt keinen Authorization-Header.
+func (d *OneDrive) sessionUpload(ctx context.Context, escPath, behavior string, data []byte) (*graphDriveItem, error) {
+	var session struct {
+		UploadURL string `json:"uploadUrl"`
+	}
+	body := map[string]any{"item": map[string]any{"@microsoft.graph.conflictBehavior": behavior}}
+	if err := d.ms.GraphJSON(ctx, http.MethodPost, "/me/drive/root:/"+escPath+":/createUploadSession", body, &session); err != nil {
+		return nil, err
+	}
+	if !strings.HasPrefix(session.UploadURL, "https://") {
+		return nil, errors.New("Microsoft hat keine gültige Upload-URL geliefert")
+	}
+	total := len(data)
+	for start := 0; start < total; start += uploadChunkBytes {
+		end := min(start+uploadChunkBytes, total)
+		req, err := http.NewRequestWithContext(ctx, http.MethodPut, session.UploadURL, bytes.NewReader(data[start:end]))
+		if err != nil {
+			return nil, err
+		}
+		req.ContentLength = int64(end - start)
+		req.Header.Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", start, end-1, total))
+		resp, err := d.ms.http.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("Upload-Teil %d–%d: %w", start, end, err)
+		}
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+		resp.Body.Close()
+		switch {
+		case resp.StatusCode == http.StatusAccepted:
+			continue // weiterer Teil erwartet
+		case resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusCreated:
+			var g graphDriveItem
+			if err := json.Unmarshal(raw, &g); err != nil {
+				return nil, fmt.Errorf("Upload-Antwort unlesbar: %w", err)
+			}
+			return &g, nil
+		case resp.StatusCode == http.StatusConflict:
+			return nil, &GraphError{Status: resp.StatusCode, Code: "nameAlreadyExists", Message: "Datei existiert bereits"}
+		default:
+			return nil, &GraphError{Status: resp.StatusCode, Code: "uploadFailed", Message: firstLine(string(raw))}
+		}
+	}
+	return nil, errors.New("Upload unvollständig")
+}
+
+// ResolveTargetPath: Ist target ein vorhandener Ordner oder endet auf "/", wird der
+// Dateiname angehängt; sonst ist target bereits der vollständige Dateipfad.
+func (d *OneDrive) ResolveTargetPath(ctx context.Context, target, fileName string) (string, error) {
+	target = strings.TrimSpace(target)
+	if target == "" {
+		return "", errors.New("Zielpfad fehlt (Ordner oder vollständiger Pfad)")
+	}
+	if strings.HasSuffix(target, "/") {
+		return strings.TrimSuffix(target, "/") + "/" + fileName, nil
+	}
+	if it, err := d.Item(ctx, target); err == nil && it.IsFolder {
+		return strings.TrimSuffix(target, "/") + "/" + fileName, nil
+	}
+	return target, nil
 }
 
 // CreateFolder legt einen Ordner an, inklusive fehlender Zwischenebenen.

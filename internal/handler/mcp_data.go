@@ -142,7 +142,7 @@ func NewDataServer(drive *service.OneDrive) *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{
 		Name: "save_file",
 		Description: "Speichert eine Datei an beliebiger Stelle im OneDrive (fehlende Ordner werden angelegt). " +
-			"Existiert die Datei, nur mit overwrite=true ersetzen. Grenze 4 MB.",
+			"Existiert die Datei, nur mit overwrite=true ersetzen. Nur für Inhalte, die Claude selbst schreibt (Text). Grenze 25 MB.",
 		Annotations: changes,
 	}, func(ctx context.Context, req *mcp.CallToolRequest, in saveFileInput) (*mcp.CallToolResult, any, error) {
 		var data []byte

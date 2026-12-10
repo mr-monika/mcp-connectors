@@ -38,8 +38,8 @@ func listTools(t *testing.T, s *mcp.Server) []string {
 
 func TestMailTools(t *testing.T) {
 	mail := service.NewMailService(nil, nil, 20, time.UTC)
-	got := listTools(t, NewMailServer(mail))
-	want := []string{"create_draft", "list_mail_folders", "list_mailboxes", "read_email", "read_email_attachment", "search_emails", "send_draft"}
+	got := listTools(t, NewMailServer(mail, nil))
+	want := []string{"create_draft", "list_mail_folders", "list_mailboxes", "read_email", "read_email_attachment", "save_attachment_to_onedrive", "search_emails", "send_draft"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}
@@ -56,7 +56,7 @@ func TestDataTools(t *testing.T) {
 func TestUnknownMailboxIsToolError(t *testing.T) {
 	ctx := context.Background()
 	ct, st := mcp.NewInMemoryTransports()
-	s := NewMailServer(service.NewMailService(nil, nil, 20, time.UTC))
+	s := NewMailServer(service.NewMailService(nil, nil, 20, time.UTC), nil)
 	if _, err := s.Connect(ctx, st, nil); err != nil {
 		t.Fatal(err)
 	}
