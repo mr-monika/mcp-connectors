@@ -38,8 +38,8 @@ func TestDraftWithSignature(t *testing.T) {
 			t.Errorf("Text enthält %q nicht:\n%s", want, pm.text)
 		}
 	}
-	raw := buf.String()
-	for _, want := range []string{"multipart/alternative", "multipart/related", "Content-Id: <mnr-logo>", "Content-Id: <mnr-siegel>", "cid:mnr-logo"} {
+	raw := strings.ReplaceAll(buf.String(), "=\r\n", "") // weiche Zeilenumbrüche (quoted-printable) entfernen
+	for _, want := range []string{"multipart/alternative", "multipart/related", "Content-Id: <mnr-logo>", "Content-Id: <mnr-siegel>", "Content-Id: <mnr-beraternummer>", "cid:mnr-beraternummer"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("Mail enthält %q nicht", want)
 		}

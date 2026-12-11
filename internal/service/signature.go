@@ -49,7 +49,7 @@ func LoadSignature(name string) (*Signature, error) {
 			}
 			*dst = strings.TrimSpace(string(raw))
 		}
-		for _, img := range []struct{ cid, file string }{{"mnr-logo", "mnr-logo.png"}, {"mnr-siegel", "mnr-siegel.png"}} {
+		for _, img := range []struct{ cid, file string }{{"mnr-logo", "mnr-logo.png"}, {"mnr-siegel", "mnr-siegel.png"}, {"mnr-beraternummer", "mnr-beraternummer.png"}} {
 			raw, err := signatureFS.ReadFile("signatures/" + img.file)
 			if err != nil {
 				return nil, err
