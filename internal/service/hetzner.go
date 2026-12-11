@@ -38,9 +38,10 @@ type HetznerMailbox struct {
 	smtpHost    string
 	smtpPort    string // 587 (STARTTLS)
 	heloName    string
+	signature   *Signature
 }
 
-func NewHetznerMailbox(address, displayName, user, password, imapHost, smtpHost, heloName string) *HetznerMailbox {
+func NewHetznerMailbox(address, displayName, user, password, imapHost, smtpHost, heloName string, sig *Signature) *HetznerMailbox {
 	if user == "" {
 		user = address
 	}
@@ -53,7 +54,16 @@ func NewHetznerMailbox(address, displayName, user, password, imapHost, smtpHost,
 		smtpHost:    smtpHost,
 		smtpPort:    "587",
 		heloName:    heloName,
+		signature:   sig,
 	}
+}
+
+// Signature nennt die eingebaute Signatur des Postfachs ("" = keine).
+func (h *HetznerMailbox) Signature() string {
+	if h.signature == nil {
+		return ""
+	}
+	return h.signature.Name
 }
 
 func (h *HetznerMailbox) Address() string { return h.address }
@@ -493,6 +503,7 @@ func (h *HetznerMailbox) CreateDraft(ctx context.Context, in DraftInput) (string
 
 	subject := in.Subject
 	body := in.Body
+	var quote *draftQuote
 	var inReplyTo, references []string
 	var toAddrs, ccAddrs []*mail.Address
 	for _, a := range to {
@@ -540,8 +551,7 @@ func (h *HetznerMailbox) CreateDraft(ctx context.Context, in DraftInput) (string
 			}
 		}
 		origDate, _ := orig.header.Date()
-		origFrom := headerAddresses(orig.header, "From")
-		body = body + "\n\n" + quoteText(origDate, origFrom, orig.text)
+		quote = &draftQuote{Date: origDate, From: headerAddresses(orig.header, "From"), Text: orig.text}
 	}
 	if len(toAddrs) == 0 {
 		return "", errors.New("mindestens ein Empfänger (to) ist nötig")
@@ -562,18 +572,12 @@ func (h *HetznerMailbox) CreateDraft(ctx context.Context, in DraftInput) (string
 		hdr.SetMsgIDList("In-Reply-To", inReplyTo)
 		hdr.SetMsgIDList("References", references)
 	}
-	hdr.SetContentType("text/plain", map[string]string{"charset": "utf-8"})
-	hdr.Set("Content-Transfer-Encoding", "quoted-printable")
-
+	sig := h.signature
+	if in.NoSignature {
+		sig = nil
+	}
 	var buf bytes.Buffer
-	w, err := mail.CreateSingleInlineWriter(&buf, hdr)
-	if err != nil {
-		return "", err
-	}
-	if _, err := io.WriteString(w, strings.ReplaceAll(body, "\r\n", "\n")); err != nil {
-		return "", err
-	}
-	if err := w.Close(); err != nil {
+	if err := buildDraftBody(&buf, hdr, body, quote, sig); err != nil {
 		return "", err
 	}
 
@@ -605,11 +609,7 @@ func (h *HetznerMailbox) CreateDraft(ctx context.Context, in DraftInput) (string
 
 func quoteText(date time.Time, from, text string) string {
 	var b strings.Builder
-	if !date.IsZero() {
-		fmt.Fprintf(&b, "Am %s schrieb %s:\n", date.Format("02.01.2006 15:04"), from)
-	} else {
-		fmt.Fprintf(&b, "%s schrieb:\n", from)
-	}
+	b.WriteString(quoteIntro(date, from) + "\n")
 	for _, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
 		b.WriteString("> ")
 		b.WriteString(line)

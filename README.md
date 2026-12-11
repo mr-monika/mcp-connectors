@@ -15,6 +15,7 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 **Mail**
 - Postfächer und Ordner auflisten, Mails suchen und lesen, Anhänge lesen (PDF, Word, Excel, Bilder …).
 - Entwürfe anlegen (neue Mail oder Antwort). Sie liegen im Ordner „Entwürfe“ und sind auch im normalen Mailprogramm sichtbar.
+- Postfächer mit Signatur (derzeit info@mnr-energieberatung.de: MNR-Signatur mit Logo und Experten-Siegel) bekommen sie automatisch angehängt, als HTML-Mail mit eingebetteten Bildern plus Textfassung. Die Signatur liegt in `internal/service/signatures/` (Quelle: Projekt mnr-energieberatung) und wird per `HETZNER_MAILBOX_n_SIGNATURE=mnr` einem Postfach zugeordnet. Ändert sich die Signatur im MNR-Projekt, muss sie hier nachgezogen werden.
 - Senden nur über einen vorhandenen Entwurf (`send_draft`), höchstens 20 Mails pro Tag.
 - Anhänge direkt als Originaldatei nach OneDrive kopieren (`save_attachment_to_onedrive`, bis 25 MB).
 - Kein Löschen und kein Verschieben. Lesen markiert Mails nicht als gelesen.

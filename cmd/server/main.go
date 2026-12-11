@@ -102,6 +102,7 @@ type config struct {
 
 type hetznerBox struct {
 	address, name, user, password string
+	signature                     string // Name einer eingebauten Signatur, z. B. "mnr"
 }
 
 func loadConfig() (*config, error) {
@@ -171,10 +172,11 @@ func loadConfig() (*config, error) {
 			missing = append(missing, prefix+"PASSWORD")
 		}
 		c.hetzner = append(c.hetzner, hetznerBox{
-			address:  addr,
-			name:     os.Getenv(prefix + "NAME"),
-			user:     os.Getenv(prefix + "USER"),
-			password: pw,
+			address:   addr,
+			name:      os.Getenv(prefix + "NAME"),
+			user:      os.Getenv(prefix + "USER"),
+			password:  pw,
+			signature: strings.TrimSpace(os.Getenv(prefix + "SIGNATURE")),
 		})
 	}
 
@@ -247,7 +249,11 @@ func run(checkOnly bool) error {
 	}
 	host := strings.TrimPrefix(strings.TrimPrefix(cfg.baseURL, "https://"), "http://")
 	for _, hb := range cfg.hetzner {
-		mailboxes = append(mailboxes, service.NewHetznerMailbox(hb.address, hb.name, hb.user, hb.password, cfg.imapHost, cfg.smtpHost, host))
+		sig, err := service.LoadSignature(hb.signature)
+		if err != nil {
+			return fmt.Errorf("%s: %w", hb.address, err)
+		}
+		mailboxes = append(mailboxes, service.NewHetznerMailbox(hb.address, hb.name, hb.user, hb.password, cfg.imapHost, cfg.smtpHost, host, sig))
 	}
 	berlin, err := time.LoadLocation("Europe/Berlin")
 	if err != nil {

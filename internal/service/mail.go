@@ -51,12 +51,13 @@ type Attachment struct {
 }
 
 type DraftInput struct {
-	To        []string
-	Cc        []string
-	Subject   string
-	Body      string
-	ReplyToID string
-	ReplyAll  bool
+	To          []string
+	Cc          []string
+	Subject     string
+	Body        string
+	ReplyToID   string
+	ReplyAll    bool
+	NoSignature bool // eingebaute Signatur des Postfachs weglassen
 }
 
 type SentInfo struct {
