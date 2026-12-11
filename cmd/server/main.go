@@ -2,10 +2,14 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/netip"
@@ -42,7 +46,7 @@ func main() {
 	}
 
 	// Selbsttest: meldet sich bei allen Postfächern und bei OneDrive an (zeigt keine Inhalte).
-	if len(os.Args) > 1 && (os.Args[1] == "check" || os.Args[1] == "check-drive-write") {
+	if len(os.Args) > 1 && (os.Args[1] == "check" || os.Args[1] == "check-drive-write" || os.Args[1] == "check-download") {
 		if err := run(true); err != nil {
 			fmt.Fprintln(os.Stderr, "Fehler:", err)
 			os.Exit(1)
@@ -256,6 +260,12 @@ func run(checkOnly bool) error {
 		if os.Args[1] == "check-drive-write" {
 			return driveWriteCheck(ctx, drive)
 		}
+		if os.Args[1] == "check-download" {
+			if len(os.Args) < 3 {
+				return errors.New("Aufruf: server check-download /Pfad/zu/Datei-oder-Ordner")
+			}
+			return downloadCheck(ctx, drive, os.Args[2])
+		}
 		return selfCheck(ctx, mailboxes, drive)
 	}
 
@@ -273,7 +283,8 @@ func run(checkOnly bool) error {
 	mailServer := handler.NewMailServer(mail, drive)
 	mailServer.AddReceivingMiddleware(handler.ToolLog("mail"))
 	uploadLinks := service.NewUploadLinks()
-	dataServer := handler.NewDataServer(drive, uploadLinks, cfg.baseURL)
+	downloadLinks := service.NewDownloadLinks()
+	dataServer := handler.NewDataServer(drive, uploadLinks, downloadLinks, cfg.baseURL)
 	dataServer.AddReceivingMiddleware(handler.ToolLog("data"))
 	mailMCP := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return mailServer }, mcpOpts)
 	dataMCP := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return dataServer }, mcpOpts)
@@ -310,6 +321,7 @@ func run(checkOnly bool) error {
 	// Einmal-Upload-Links (Token-geschützt, ohne IP-Filter)
 	r.Put("/upload/{token}", handler.Upload(uploadLinks, drive))
 	r.Post("/upload/{token}", handler.Upload(uploadLinks, drive))
+	r.Get("/download/{token}", handler.Download(downloadLinks, drive))
 
 	// Browser-Formulare: Schutz gegen Cross-Site-Anfragen (prüft Sec-Fetch-Site/Origin).
 	// Bewusst nicht für /token und die MCP-Endpunkte, die claude.ai serverseitig aufruft.
@@ -508,3 +520,60 @@ func sizeOf(it *service.DriveItem) int64 {
 	}
 	return it.Size
 }
+
+// downloadCheck liest eine Datei oder einen Ordner so, wie ein Download-Link es täte (nur lesend).
+func downloadCheck(ctx context.Context, d *service.OneDrive, ref string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
+	defer cancel()
+	if q, ok := strings.CutPrefix(ref, "?"); ok {
+		items, err := d.Search(ctx, q, 25)
+		if err != nil {
+			return err
+		}
+		for _, it := range items {
+			fmt.Printf("%v  %s  %s\n", it.IsFolder, it.Label(), humanBytes(it.Size))
+		}
+		return nil
+	}
+	it, err := d.Item(ctx, ref)
+	if err != nil {
+		return err
+	}
+	if !it.IsFolder {
+		start := time.Now()
+		body, name, how, err := d.OpenFile(ctx, *it, true)
+		if err != nil {
+			return err
+		}
+		defer body.Close()
+		data, err := io.ReadAll(body)
+		if err != nil {
+			return err
+		}
+		dim := ""
+		if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
+			dim = fmt.Sprintf(", %dx%d px", cfg.Width, cfg.Height)
+		}
+		fmt.Printf("OK      %s -> %s, %s, %s%s, %v\n", it.Name, name, how, humanBytes(int64(len(data))), dim, time.Since(start).Round(time.Millisecond))
+		return nil
+	}
+	files, size, heic, err := d.FolderSummary(ctx, *it)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("Ordner %s: %d Dateien, %s, davon %d HEIC\n", it.Label(), files, humanBytes(size), heic)
+	start := time.Now()
+	cw := &countWriter{}
+	n, err := d.WriteZip(ctx, cw, *it, true)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("OK      ZIP mit %d Dateien, %s, %v\n", n, humanBytes(cw.n), time.Since(start).Round(time.Millisecond))
+	return nil
+}
+
+type countWriter struct{ n int64 }
+
+func (c *countWriter) Write(p []byte) (int, error) { c.n += int64(len(p)); return len(p), nil }
+
+func humanBytes(n int64) string { return fmt.Sprintf("%.1f MB", float64(n)/(1<<20)) }

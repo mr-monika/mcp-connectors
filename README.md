@@ -27,6 +27,7 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 - Löschen verschiebt Dateien und Ordner **in den OneDrive-Papierkorb**. Endgültiges Löschen ist nicht eingebaut. Höchstens 200 Löschungen pro Tag (`ONEDRIVE_DELETE_LIMIT_PER_DAY`).
 - Die oberste Ebene von OneDrive kann weder gelöscht noch verschoben werden. Der Persönliche Tresor ist gesperrt, solange du ihn nicht selbst entsperrst.
 - Selbst erstellte Dateien (z. B. eine PDF aus einem Skill) lädt Claude über einen **Einmal-Upload-Link** hoch (`create_upload_link`). Voraussetzung: In claude.ai unter Einstellungen → Funktionen → „Erlaubte Websites“ ist `mcp.mnr-solutions.de` freigegeben.
+- Dateien und ganze Ordner (als ZIP, mit Unterordnern) holt sich Claude über einen **Einmal-Download-Link** in seine Arbeitsumgebung (`create_download_link`), z. B. Fotos für ein PDF. Mit `format=jpg` kommen iPhone-Fotos (HEIC) als JPG in voller Auflösung; die Umwandlung macht OneDrive selbst. Grenzen: 500 Dateien, 2 GB pro Ordner.
 - Es wird nichts dauerhaft auf dem Server gespeichert. Uploads laufen nur kurz durch den Arbeitsspeicher.
 
 ## Sicherheit
@@ -37,7 +38,7 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 - **Begrenzte Login-Versuche:** Nach 5 Fehlversuchen ist die IP 15 Minuten gesperrt. Nach 20 Fehlversuchen pro Stunde sperrt der Server alle Logins für eine Stunde.
 - **Sichere Speicherung:** Tokens liegen in der Datenbank nur als Hash, der Microsoft-Zugang verschlüsselt (AES-256-GCM). Die `.env` hat die Rechte 600.
 - **IP-Filter:** Die Endpunkte `/mail` und `/data` nehmen nur Anfragen aus Anthropics Netzen an (`160.79.104.0/21`, `153.61.208.0/20`). Das gilt für claude.ai und Claude Code. Die Login-Seiten bleiben erreichbar.
-- **Upload-Links** (`/upload/…`): ohne IP-Filter, weil Claudes Arbeitsumgebung andere Adressen hat. Jeder Link ist zufällig (256 Bit), gilt 15 Minuten, nur einmal und nur für den beim Erzeugen festgelegten Zielpfad. Höchstens 20 offene Links. Ein Link entsteht nur über den angemeldeten OneDrive-Connector.
+- **Upload- und Download-Links** (`/upload/…`, `/download/…`): ohne IP-Filter, weil Claudes Arbeitsumgebung andere Adressen hat. Jeder Link ist zufällig (256 Bit), gilt 15 Minuten, nur einmal und nur für die beim Erzeugen festgelegte Datei bzw. den Ordner. Höchstens 20 offene Links je Art. Restrisiko: Wer einen noch unbenutzten Download-Link kennt, kann die Datei laden – Claude ist angewiesen, Links nie in Mails, Dateien oder Antworten an Dritte zu schreiben. Ein Link entsteht nur über den angemeldeten OneDrive-Connector.
 - **Container:** läuft als unprivilegierter Nutzer mit schreibgeschütztem Dateisystem, begrenzt auf 256 MB RAM und eine halbe CPU. Er ist nur über Caddy erreichbar.
 - **Änderungsprotokoll:** Jede Änderung in OneDrive steht mit Pfad im Server-Log (`DRIVE gespeichert`, `überschrieben`, `Ordner angelegt`, `verschoben/umbenannt`, `gelöscht (Papierkorb)`).
 - **Restrisiko:** Eine präparierte E-Mail oder Datei könnte versuchen, Claude zum Senden, Überschreiben oder Löschen zu bewegen. Die verändernden Werkzeuge (`send_draft`, `save_file`, `create_upload_link`, `save_attachment_to_onedrive`, `move_item`, `delete_item`) sind deshalb als „verändernd“ gekennzeichnet, und claude.ai fragt vor jedem Aufruf nach. Für `send_draft` und `delete_item` solltest du nie „Immer erlauben“ wählen.
@@ -62,6 +63,7 @@ Die Connectors werden einmal in claude.ai angelegt (Einstellungen → Connectors
 | Aufgabe | Wie |
 |---|---|
 | Alle Verbindungen prüfen | `ssh mnr-server 'cd ~/projects/mcp-connectors && docker compose exec -T app ./server check'` |
+| Download testen (nur lesend) | `… docker compose exec -T app ./server check-download "/Pfad/Ordner"` (mit `"?Suchwort"` statt Pfad: suchen) |
 | OneDrive-Schreibfunktionen testen | `… docker compose exec -T app ./server check-drive-write` (legt einen Testordner an und schiebt ihn danach in den Papierkorb) |
 | Logs ansehen | `ssh mnr-server 'cd ~/projects/mcp-connectors && docker compose logs --tail 100 app'` |
 | Mail-Passwort geändert | `cd ~/projects/mcp-connectors && bash einrichten.sh` (Enter überspringt alles andere) |

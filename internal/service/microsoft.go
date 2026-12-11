@@ -28,6 +28,7 @@ type Microsoft struct {
 	clientSecret string
 	redirectURI  string
 	http         *http.Client
+	stream       *http.Client // ohne Gesamt-Timeout, für große Downloads (Abbruch über ctx)
 
 	mu          sync.Mutex
 	accessToken string
@@ -50,6 +51,7 @@ func NewMicrosoft(q *repo.Queries, box *Box, clientID, clientSecret, redirectURI
 		clientSecret: clientSecret,
 		redirectURI:  redirectURI,
 		http:         &http.Client{Timeout: 60 * time.Second},
+		stream:       &http.Client{Transport: streamTransport()},
 	}
 }
 
@@ -219,7 +221,22 @@ func (e *GraphError) Error() string {
 
 // Graph führt einen Graph-Aufruf aus. pathAndQuery beginnt mit "/".
 // Der Aufrufer muss resp.Body schließen. Fehlerstatus werden als *GraphError zurückgegeben.
+func streamTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = 60 * time.Second
+	return t
+}
+
 func (m *Microsoft) Graph(ctx context.Context, method, pathAndQuery string, body io.Reader, headers map[string]string) (*http.Response, error) {
+	return m.graphDo(ctx, m.http, method, pathAndQuery, body, headers)
+}
+
+// GraphStream ist wie Graph, aber ohne Gesamt-Timeout: für Downloads, die länger als eine Minute laufen.
+func (m *Microsoft) GraphStream(ctx context.Context, pathAndQuery string) (*http.Response, error) {
+	return m.graphDo(ctx, m.stream, http.MethodGet, pathAndQuery, nil, nil)
+}
+
+func (m *Microsoft) graphDo(ctx context.Context, client *http.Client, method, pathAndQuery string, body io.Reader, headers map[string]string) (*http.Response, error) {
 	tok, err := m.token(ctx)
 	if err != nil {
 		return nil, err
@@ -232,7 +249,7 @@ func (m *Microsoft) Graph(ctx context.Context, method, pathAndQuery string, body
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := m.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Microsoft Graph nicht erreichbar: %w", err)
 	}
